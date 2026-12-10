@@ -13,7 +13,7 @@ internal class PlaybackManifestPolicy(
         val uri = Uri.parse(url)
         val host = uri.host.orEmpty()
         return newTv || host.contains("freecdn", true) ||
-            host in listOf("net52.cc", "netmirror.app", "netmirror.gg", "mobidetects.com", "mobidetect.art") ||
+            ProviderRuntimeConfig.isProviderMirrorHost(host) ||
             uri.path?.startsWith("/files/") == true
     }
 

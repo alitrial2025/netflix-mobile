@@ -154,15 +154,9 @@ class NetMirrorResolver(private val context: Context, clientOverride: OkHttpClie
     private val publicPlayback = PublicPlaybackResolver(client, catalog = PublicProviderCatalog(context),
         backgroundCatalogRefresh = clientOverride == null, runtimeConfig = publicConfig,
         newTv = NewTvPlaybackResolver(client, endpointCache = NewTvEndpointCache(context)))
-    private val captchaFallback = CaptchaFallbackResolver(context, client, runtimeConfig = publicConfig)
 
     // Domain Seed Pool & Fallback Mirrors discovered from reverse engineering
-    private val DOMAIN_POOL = listOf(
-        "net52.cc",
-        "netmirror.app",
-        "netmirror.gg",
-        "mobidetect.art"
-    )
+    private val DOMAIN_POOL = ProviderRuntimeConfig.MIRROR_FALLBACKS
 
     private val TMDB_API_KEY = BuildConfig.TMDB_API_KEY
     private val MOBILE_UA =
@@ -317,7 +311,7 @@ class NetMirrorResolver(private val context: Context, clientOverride: OkHttpClie
         val quryParam: String = "hee5",
         val vsiteSubdomain: String = "userver",
         val verifyEndpoint: String = "/mobile/verify2.php",
-        val resolvedDomain: String = "net52.cc"
+        val resolvedDomain: String = ProviderRuntimeConfig.DEFAULT_HOST
     )
 
     /**
@@ -1176,10 +1170,8 @@ class NetMirrorResolver(private val context: Context, clientOverride: OkHttpClie
 
                 val source = "https://$domain/".toHttpUrlOrNull()?.resolve(hlsFile)
                     ?: throw java.io.IOException("Invalid playback source")
-                val value = source.queryParameter("in")
-                if (source.host == domain && value?.startsWith("unknown") == true) {
-                    hlsFile = ProviderMasterRequest.resolve(source.toString(), contentId)
-                }
+                if (source.queryParameter("in")?.startsWith("unknown") == true)
+                    throw java.io.IOException("Issued HLS authorization unavailable")
                 return@withContext Pair(hlsFile, captions)
             } catch (e: Exception) {
                 rethrowControlFailure(e)
@@ -1223,7 +1215,7 @@ class NetMirrorResolver(private val context: Context, clientOverride: OkHttpClie
         return parts.joinToString("; ")
     }
 
-    suspend fun resolveStream(tmdbId: String, type: String, season: Int = 0, episode: Int = 0, label: String = "Net52", cardTitle: String = "", cardYear: String = ""): NetMirrorStream = kotlinx.coroutines.withTimeout(34_000L) {
+    suspend fun resolveStream(tmdbId: String, type: String, season: Int = 0, episode: Int = 0, label: String = "NetMirror", cardTitle: String = "", cardYear: String = ""): NetMirrorStream = kotlinx.coroutines.withTimeout(34_000L) {
         withContext(Dispatchers.IO) {
             if (cachedSourceRevision != PlaybackServiceGate.sourceRevision) {
                 streamCache.entries.removeAll { !it.value.sourceId.contains("[NewTV]") }
@@ -1232,13 +1224,7 @@ class NetMirrorResolver(private val context: Context, clientOverride: OkHttpClie
             val key = "${type}_${tmdbId}_${season}_${episode}"
             streamCache[key]?.takeIf { (if (it.sourceId.contains("[NewTV]")) NewTvPlaybackGate.remainingMs() else PlaybackServiceGate.remainingMs()) == 0L && it.expiresAt - System.currentTimeMillis() > StreamSessionPolicy.EXPIRY_MARGIN_MS }?.let { return@withContext it }
             val info = getTmdbInfo(tmdbId, type, cardTitle, cardYear)
-            val source = try {
-                publicPlayback.resolve(info.title, info.year, type, season, episode, tmdbId)
-            } catch (primaryError: PlaybackRateLimitedException) { throw primaryError }
-            catch (primaryError: java.io.IOException) {
-                try { captchaFallback.resolve(info.title, info.year, type, season, episode, tmdbId) }
-                catch (_: java.io.IOException) { throw primaryError }
-            }
+            val source = publicPlayback.resolve(info.title, info.year, type, season, episode, tmdbId)
             val stream = NetMirrorStream(source.url, source.headers, source.captions, "$label [${source.ott.uppercase()}] [${source.route.label}]", source.expiresAt, info.title)
             if (streamCache.size >= 32) streamCache.keys.firstOrNull()?.let(streamCache::remove)
             streamCache[key] = stream

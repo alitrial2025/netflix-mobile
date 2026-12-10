@@ -51,6 +51,27 @@ class NewTvPlaybackResolverTest {
     private fun newTv(http: OkHttpClient, nowMs: () -> Long = System::currentTimeMillis, gate: CookieFreePlaybackGate = CookieFreePlaybackGate()) =
         NewTvPlaybackResolver(http, nowMs = nowMs, gate = gate)
 
+    @Test fun mirrorReferersAcceptOldAndFutureOriginsAndRejectThirdParties() = runBlocking {
+        val master = "https://tv.imgcdn.kim/newtv/hls/hs/1271684191.m3u8"
+        for (host in listOf("net52.cc", "net89.cc", "net95.cc", "evil.example")) {
+            val seen = mutableListOf<Request>()
+            val resolver = newTv(client(seen) { request -> when (request.url.encodedPath) {
+                "/checknewtv.php" -> discovery()
+                "/newtv/player.php" -> Fixture("""{"ott":"hs","video_link":"$master","referer":"https://$host/"}""")
+                else -> media
+            } })
+            if (host == "evil.example") {
+                try {
+                    resolver.resolve("1271684191", "hs")
+                    fail("Untrusted referer accepted")
+                } catch (e: IOException) { assertEquals("Invalid NewTV referer", e.message) }
+                assertEquals(2, seen.size)
+            } else {
+                assertEquals("https://$host/", resolver.resolve("1271684191", "hs").headers["Referer"])
+            }
+        }
+    }
+
     @Test fun apiRouteRetainsMasterValidatesAllUrisAndProbesVideoAudioAndSubtitles() = runBlocking {
         val seen = mutableListOf<Request>()
         val master = "https://tv.imgcdn.kim/newtv/hls/hs/1271684191.m3u8"
@@ -58,7 +79,7 @@ class NewTvPlaybackResolverTest {
             "/checknewtv.php" -> discovery()
             "/newtv/player.php" -> {
                 assertEquals("1271684191", request.url.queryParameter("id")); assertEquals("hs", request.header("Ott"))
-                Fixture("""{"ott":"hs","video_link":"$master","referer":"https://net52.cc/"}""")
+                Fixture("""{"ott":"hs","video_link":"$master","referer":"https://net89.cc/"}""")
             }
             "/newtv/hls/hs/1271684191.m3u8" -> Fixture("""#EXTM3U
 #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="audio",LANGUAGE="en",URI="https://cdn.example/audio/en.m3u8"
@@ -69,7 +90,7 @@ https://cdn.example/video/480.m3u8?in=provider-issued
 https://cdn.example/video/720.m3u8?in=provider-issued
 """)
             "/audio/en.m3u8", "/subs/en.m3u8", "/video/480.m3u8", "/video/720.m3u8" -> {
-                assertEquals("https://net52.cc/", request.header("Referer")); media
+                assertEquals("https://net89.cc/", request.header("Referer")); media
             }
             else -> throw AssertionError("Unexpected endpoint ${request.url}")
         } })
@@ -332,7 +353,7 @@ https://cdn.example/video/720.m3u8?in=provider-issued
         assertEquals("1271684192", next.contentId)
         assertEquals(1, seen.count { it.url.encodedPath.endsWith("post.php") })
         assertEquals(2, seen.count { it.url.encodedPath == "/newtv/player.php" })
-        assertFalse(seen.any { it.url.host == "net52.cc" || it.url.host == "www.netflix.com" })
+        assertFalse(seen.any { it.url.host == "net89.cc" || it.url.host == "www.netflix.com" })
     }
 
     @Test fun legacyCooldownRevisionKeepsPrimaryCacheAndItsVerifiedManifestHandoff() = runBlocking {

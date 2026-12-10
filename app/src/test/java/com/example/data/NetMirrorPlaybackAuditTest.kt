@@ -25,8 +25,6 @@ class NetMirrorPlaybackAuditTest {
     @Test fun unsignedMasterPlaceholderDoesNotRevokeCookie() {
         assertFalse(StreamSessionPolicy.isSessionRejected(200, """{"sources":[{"file":"/mobile/hls/id.m3u8?in=unknown::future-mode"}]}"""))
         assertTrue(StreamSessionPolicy.isSessionRejected(200, "#EXTM3U\nvideo.m3u8?in=unknown"))
-        val result = ProviderMasterRequest.resolve("https://provider.invalid/mobile/pv/hls/id.m3u8?in=unknown::future-mode&lang=eng", "id", "https://provider.invalid")
-        assertFalse(result.contains("unknown")); assertTrue(result.contains("lang=eng"))
     }
 
     @Test fun cdnManifestDoesNotWaitBehindProviderQueue() = runBlocking {
@@ -62,7 +60,7 @@ class NetMirrorPlaybackAuditTest {
         val result = resolver.resolveStream(tmdbId, "movie")
         assertEquals("https://cdn.invalid/caption-video.m3u8?in=issued-signature", result.url)
         assertNull(result.headers["Cookie"]); assertNull(result.captionHeaders["Cookie"])
-        assertEquals("https://net52.cc/captions/english.vtt", result.captions.single().url)
+        assertEquals("https://net89.cc/captions/english.vtt", result.captions.single().url)
         val count = seen.size
         assertEquals(result, resolver.resolveStream(tmdbId, "movie"))
         assertEquals(count, seen.size)
