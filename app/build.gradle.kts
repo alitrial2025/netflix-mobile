@@ -24,8 +24,8 @@ android {
     applicationId = "com.netflixpro.apk"
     minSdk = 24
     targetSdk = 35
-    versionCode = 45
-    versionName = "1.44"
+    versionCode = 47
+    versionName = "1.46"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
