@@ -416,7 +416,7 @@ class NetMirrorResolver(private val context: Context, clientOverride: OkHttpClie
             val quryParam = quryMatch1?.groupValues?.get(1)
                 ?: quryMatch2?.groupValues?.get(1)
                 ?: quryMatch3?.groupValues?.get(1)
-                ?: "hee5"
+                ?: "ffr455"
 
             // Dynamically extract Vsite subdomain (e.g. userver, vsite2, etc.)
             val vsiteMatch1 = Regex("""var\s+Vsite2?\s*=\s*["']([^"']+)["']""").find(body)
@@ -1170,8 +1170,12 @@ class NetMirrorResolver(private val context: Context, clientOverride: OkHttpClie
 
                 val source = "https://$domain/".toHttpUrlOrNull()?.resolve(hlsFile)
                     ?: throw java.io.IOException("Invalid playback source")
-                if (source.queryParameter("in")?.startsWith("unknown") == true)
+                val value = source.queryParameter("in")
+                if (source.host == domain && value?.startsWith("unknown", ignoreCase = true) == true) {
+                    hlsFile = ProviderMasterRequest.resolve(source.toString(), contentId, "https://$domain", publicConfig.snapshot())
+                } else if (value?.startsWith("unknown", ignoreCase = true) == true) {
                     throw java.io.IOException("Issued HLS authorization unavailable")
+                }
                 return@withContext Pair(hlsFile, captions)
             } catch (e: Exception) {
                 rethrowControlFailure(e)
