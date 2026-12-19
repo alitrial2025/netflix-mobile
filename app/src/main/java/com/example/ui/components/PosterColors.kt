@@ -52,9 +52,10 @@ internal fun rememberPosterColors(media: MediaItem?): State<Pair<Color, Color>> 
                 if (bitmap == null) null else {
                     val palette = Palette.from(bitmap).generate()
                     val lower = Palette.from(bitmap).setRegion(0, bitmap.height / 2, bitmap.width, bitmap.height).generate()
-                    // Dark poster borders often dominate the pixels. Prefer a
-                    // muted artwork color so the Home header retains its tint.
-                    val base = Color(palette.mutedSwatch?.rgb ?: palette.vibrantSwatch?.rgb
+                    // Pick a chromatic swatch before blending it into the dark surface.
+                    // Muted grays lose their hue when brightened for ticket and dock controls.
+                    val base = Color(palette.vibrantSwatch?.rgb ?: palette.lightVibrantSwatch?.rgb
+                        ?: palette.darkVibrantSwatch?.rgb ?: palette.mutedSwatch?.rgb
                         ?: palette.dominantSwatch?.rgb ?: 0xFF343938.toInt())
                     val bottom = Color(lower.mutedSwatch?.rgb ?: lower.dominantSwatch?.rgb ?: base.toArgbValue())
                     base.toTopPosterColor() to Color(ColorUtils.blendARGB(bottom.toArgbValue(), 0xFF384340.toInt(), .65f))

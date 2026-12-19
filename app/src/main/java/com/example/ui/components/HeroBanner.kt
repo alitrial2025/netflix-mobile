@@ -99,7 +99,7 @@ internal fun HeroBanner(
         if (items.size > 1) BoxWithConstraints(Modifier.fillMaxWidth()) {
             val w = maxWidth
             val card = w * .166f
-            val step = w * .145f
+            val step = w * .16f
             val h = card * 1.5f
             Canvas(Modifier.fillMaxWidth().height(w * .38f)) {
                 val cx = size.width / 2

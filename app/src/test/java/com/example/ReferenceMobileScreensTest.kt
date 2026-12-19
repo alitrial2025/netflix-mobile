@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.test.*
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.junit4.createComposeRule
 import coil.Coil
 import coil.EventListener
@@ -721,7 +722,16 @@ class ReferenceMobileScreensTest {
             }
         } }
         rule.onNodeWithTag("home_vertical_list").performScrollToNode(hasTestTag("home_mobile_games"))
-        rule.onNodeWithTag("home_game_reference-game").assertIsDisplayed().performClick()
+        // The shorter hero can leave just the Games heading visible behind the dock.
+        // Center the rail in the usable viewport before testing both touch targets.
+        val rail = rule.onNodeWithTag("home_mobile_games")
+        val viewport = rule.onNodeWithTag("home_vertical_list")
+        val offset = rail.fetchSemanticsNode().boundsInRoot.top - viewport.fetchSemanticsNode().boundsInRoot.height * .3f
+        viewport.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, offset) }
+        val game = rule.onNodeWithTag("home_game_reference-game").assertIsDisplayed()
+        val dock = rule.onNodeWithTag("cinema_nav").fetchSemanticsNode().boundsInRoot
+        assertTrue(game.fetchSemanticsNode().boundsInRoot.bottom < dock.top)
+        game.performClick()
         rule.onNodeWithTag("home_open_games").assertIsDisplayed().performClick()
         rule.runOnIdle { assertEquals(games.single(), opened); assertEquals(1, explore) }
         artworkReady(show.posterUrl, show.heroPosterUrl, show.logoUrl)
