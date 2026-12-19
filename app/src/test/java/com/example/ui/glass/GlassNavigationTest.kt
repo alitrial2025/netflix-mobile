@@ -59,19 +59,24 @@ class GlassNavigationTest {
         }
         rule.waitForIdle()
     }
-    @Test fun frostedMaterialKeepsCompactBrandingSeparateProfileAndWorkingTabs() {
+    @Test fun compactBrandingAndDockKeepDistinctWorkingTabs() {
         scene(412, true)
         val brand = rule.onNodeWithTag("top_bar_brand_glass").fetchSemanticsNode().boundsInRoot
         assertTrue("Home branding must wrap its contents", brand.width < 165f)
-        val pill = rule.onNodeWithTag("nav_main_glass_pill").fetchSemanticsNode().boundsInRoot
-        val circle = rule.onNodeWithTag("nav_profile_glass_circle").fetchSemanticsNode().boundsInRoot
-        assertTrue(circle.left > pill.right)
-        assertEquals(circle.width, circle.height, .5f)
+        val dock = rule.onNodeWithTag("cinema_nav").fetchSemanticsNode().boundsInRoot
+        val tabs = listOf("home", "clips", "search", "my_netflix").map {
+            rule.onNodeWithTag("nav_tab_$it").fetchSemanticsNode().boundsInRoot
+        }
+        assertEquals(412f, dock.width, .5f)
+        tabs.zipWithNext().forEach { (left, right) ->
+            assertTrue(left.right <= right.left)
+            assertEquals(left.width, right.width, 1f)
+        }
         for (tab in listOf("clips", "search", "my_netflix", "home"))
             rule.onNodeWithTag("nav_tab_$tab").performClick().assertIsSelected()
         capture("glass_scene", "frosted-412")
     }
-    @Test fun normalThemeKeepsTheSameSplitLayoutOnSmallPhones() {
+    @Test fun compactDockKeepsProfileAccessibleOnSmallPhones() {
         scene(320, false)
         rule.onNodeWithTag("nav_tab_my_netflix").assertIsDisplayed().performClick().assertIsSelected()
         rule.onNodeWithTag("top_bar_download_button").assertIsDisplayed()
@@ -85,7 +90,7 @@ class GlassNavigationTest {
         val search = rule.onNodeWithTag("nav_tab_search").fetchSemanticsNode().boundsInRoot
         val profile = rule.onNodeWithTag("nav_tab_my_netflix").fetchSemanticsNode().boundsInRoot
         assertTrue(home.height >= 48 && search.height >= 48 && profile.height >= 48)
-        assertTrue(home.right <= search.left && search.right < profile.left)
+        assertTrue(home.right <= search.left && search.right <= profile.left)
         rule.onNodeWithTag("nav_tab_search").performClick().assertIsSelected()
     }
     @Test fun whiteImageryAndTheBrightestTintStillKeepSmallLabelsReadable() {

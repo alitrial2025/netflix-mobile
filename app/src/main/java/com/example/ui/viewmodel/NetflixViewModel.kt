@@ -1928,6 +1928,10 @@ class NetflixViewModel(application: Application) : AndroidViewModel(application)
                             current.copy(
                                 tagline = details.tagline?.ifBlank { null } ?: current.tagline,
                                 cast = if (castNames.isNotEmpty()) castNames else current.cast,
+                                castMembers = details.credits?.cast?.take(6)?.map { person ->
+                                    com.example.data.model.CastMember(person.name, person.character,
+                                        person.profilePath?.let { "https://image.tmdb.org/t/p/w185$it" })
+                                } ?: current.castMembers,
                                 director = directorName,
                                 durationOrSeasons = durationStr,
                                 description = details.overview?.ifBlank { null } ?: current.description,
@@ -1966,6 +1970,10 @@ class NetflixViewModel(application: Application) : AndroidViewModel(application)
                             current.copy(
                                 tagline = details.tagline?.ifBlank { null } ?: current.tagline,
                                 cast = if (castNames.isNotEmpty()) castNames else current.cast,
+                                castMembers = details.credits?.cast?.take(6)?.map { person ->
+                                    com.example.data.model.CastMember(person.name, person.character,
+                                        person.profilePath?.let { "https://image.tmdb.org/t/p/w185$it" })
+                                } ?: current.castMembers,
                                 director = directorName,
                                 durationOrSeasons = seasonsStr,
                                 totalSeasons = numSeasons,

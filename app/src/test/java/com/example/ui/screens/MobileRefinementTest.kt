@@ -40,10 +40,29 @@ class MobileRefinementTest {
             onClose = {}, onPlayClick = { _, _ -> }, onPlayTrailerClick = { _, _ -> }, onWatchlistToggle = {},
             onDownloadClick = { _, ep -> selected = ep?.id }, onRatingSelect = {}, onSimilarMediaClick = {}) } }
         rule.onNodeWithTag("detail_episode_ep_mr_robot_S1_36").assertDoesNotExist()
-        rule.onNodeWithTag("detail_list").performScrollToNode(hasTestTag("detail_episode_ep_mr_robot_S1_7"))
+        rule.onNodeWithTag("episode_strip").performScrollToIndex(6)
+        rule.onNodeWithTag("detail_episode_ep_mr_robot_S1_7").assertIsDisplayed()
         rule.onNodeWithTag("download_action_mr_robot_ep_mr_robot_S1_7").performClick()
         assertEquals("ep_mr_robot_S1_7", selected)
     }
+    @Test fun ticketResumesThenFollowsTheEpisodeAcrossTabChanges() {
+        var played: String? = null
+        val progress = com.example.data.local.WatchProgressEntity(mediaId = "mr_robot",
+            episodeId = "ep_mr_robot_S1_4", episode = 4, positionSeconds = 120, totalSeconds = 2700)
+        rule.setContent { NetflixTheme {
+            DetailScreen(media(), false, premium, listOf(progress), emptyMap(), onClose = {},
+                onPlayClick = { _, ep -> played = ep?.id }, onPlayTrailerClick = { _, _ -> },
+                onWatchlistToggle = {}, onDownloadClick = { _, _ -> }, onRatingSelect = {}, onSimilarMediaClick = {})
+        } }
+        rule.onNodeWithText("Resume S1 E4").assertIsDisplayed().performClick()
+        assertEquals(progress.episodeId, played)
+        rule.onNodeWithTag("episode_strip").performScrollToIndex(8)
+        rule.onNodeWithText("Cast").performClick()
+        rule.onNodeWithText("Episodes").performClick()
+        rule.onNodeWithText("Play S1 E9").performClick()
+        assertEquals("ep_mr_robot_S1_9", played)
+    }
+
     @Test fun switchingSeriesToMovieResetsTheTabSelection() {
         val selected = mutableStateOf(media())
         rule.setContent { NetflixTheme { DetailScreen(selected.value, false, premium, downloadProgressMap = emptyMap(),
@@ -52,7 +71,7 @@ class MobileRefinementTest {
         rule.onNodeWithTag("detail_list").performScrollToNode(hasText("Trailers & More"))
         rule.onNodeWithText("Trailers & More").performClick()
         rule.runOnIdle { selected.value = media(MediaType.MOVIE).copy(id = "movie") }
-        rule.onNodeWithText("More Like This").assertIsSelected()
+        rule.onNodeWithText("Cast").assertIsSelected()
     }
     @Test fun completedDownloadOpensLibraryInsteadOfDeletingOrDownloadingAgain() {
         var opened = false; var started = false

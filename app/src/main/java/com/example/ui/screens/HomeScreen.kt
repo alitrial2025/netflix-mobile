@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
@@ -150,10 +151,6 @@ fun HomeScreen(
         return
     }
 
-    LaunchedEffect(heroMedia.id, heroMedia.type, artworkNetworkAvailable, platformDesign.originalLayout) {
-        if (artworkNetworkAvailable && platformDesign.originalLayout) onHeroVisible(heroMedia)
-    }
-
     // Extracted dynamic background colors from hero poster
     var extractedTopColor by remember(heroMedia.id) { mutableStateOf<Color?>(null) }
     var extractedBottomColor by remember(heroMedia.id) { mutableStateOf<Color?>(null) }
@@ -166,8 +163,8 @@ fun HomeScreen(
     val showGames = games.isNotEmpty() && userSubscription.isGamesAllowed && categoryFilter == CategoryFilter.ALL && selectedGenre == null
 
     // Ambient color propagation for bottom navigation bar blend (called once on settle, not per-frame)
-    LaunchedEffect(heroMedia.id, extractedBottomColor, platformDesign) {
-        onAmbientColorChange(currentBottomColor)
+    LaunchedEffect(heroMedia.id, extractedTopColor, platformDesign) {
+        onAmbientColorChange(currentTopColor)
     }
 
     val density = LocalDensity.current
@@ -179,17 +176,13 @@ fun HomeScreen(
         mutableStateOf(configuration.screenWidthDp.toFloat())
     }
     val statusBarHeightDp = WindowInsets.statusBars.getTop(density) / density.density
-    // Header + hero occupy 85% of the actual viewport. The first rail's title
-    // and the top of its posters peek above the floating navigation, like the
-    // reference. Width alone made the card too short on taller phones.
-    val heroCardHeight = remember(viewportHeightDp, statusBarHeightDp, configuration.fontScale) {
-        val minimumHeight = 320f + (configuration.fontScale - 1f).coerceAtLeast(0f) * 64f
-        (viewportHeightDp * .85f - statusBarHeightDp - 116f - 14f)
-            .coerceAtLeast(minimumHeight).dp
-    }
+    val heroCardHeight = (viewportHeightDp * .5f).coerceIn(340f, 560f).dp
     // Use window bounds, not device identity: folding, rotation and multi-window
     // can all change presentation without recreating the activity or its list.
     val cinematic = viewportWidthDp >= 600f || viewportWidthDp > viewportHeightDp
+    LaunchedEffect(heroMedia.id, heroMedia.type, artworkNetworkAvailable, platformDesign.originalLayout, cinematic) {
+        if (cinematic && artworkNetworkAvailable && platformDesign.originalLayout) onHeroVisible(heroMedia)
+    }
     val cinematicHeight = minOf(viewportWidthDp * 9f / 16f, viewportHeightDp * .76f)
         .coerceAtLeast(minOf(280f, viewportHeightDp * .76f)).dp
     val railCardWidth = if (platformDesign.wideCards) {
@@ -438,26 +431,6 @@ fun HomeScreen(
         LazyColumn(state = listState, modifier = Modifier.fillMaxSize().testTag("home_vertical_list"), contentPadding = PaddingValues(bottom = com.example.ui.components.navigationContentClearance())) {
             item(key = "hero", contentType = "hero") {
             Column(Modifier.onSizeChanged { setItemHeight("hero", it.height) }) {
-            // Top Spacing matching status bar + NetflixTopBar height with breathing room
-            if (!cinematic && platformDesign.originalLayout) {
-                Spacer(modifier = Modifier.statusBarsPadding())
-                Spacer(modifier = Modifier.height(116.dp))
-            }
-
-            // Hero Banner with poster color extraction and adaptive phone height
-            val onHeroPlay = remember(heroMedia, onPlayClick) { { onPlayClick(heroMedia) } }
-            val onHeroToggle = remember(heroMedia, onWatchlistToggle) { { onWatchlistToggle(heroMedia) } }
-            val onHeroInfo = remember(heroMedia, onMediaClick) { { onMediaClick(heroMedia) } }
-            val isInWatchlist = watchlistIds?.contains(heroMedia.id) ?: isWatchlistContains(heroMedia.id)
-            
-            val parallaxOffset = remember(listState) {
-                derivedStateOf {
-                    if (listState.firstVisibleItemIndex == 0)
-                        (listState.firstVisibleItemScrollOffset * .35f).coerceAtMost(12f)
-                    else 12f
-                }
-            }
-
             Box(
                 modifier = Modifier.fillMaxWidth(),
                 contentAlignment = Alignment.Center
@@ -481,10 +454,10 @@ fun HomeScreen(
                 } else if (cinematic) {
                     CinematicHeroBanner(
                         media = heroMedia,
-                        isInWatchlist = isInWatchlist,
-                        onPlayClick = onHeroPlay,
-                        onWatchlistToggle = onHeroToggle,
-                        onInfoClick = onHeroInfo,
+                        isInWatchlist = watchlistIds?.contains(heroMedia.id) ?: isWatchlistContains(heroMedia.id),
+                        onPlayClick = { onPlayClick(heroMedia) },
+                        onWatchlistToggle = { onWatchlistToggle(heroMedia) },
+                        onInfoClick = { onMediaClick(heroMedia) },
                         height = cinematicHeight,
                         artworkNetworkAvailable = artworkNetworkAvailable,
                         isLocked = userSubscription.isMediaLocked(heroMedia.id, heroMedia.title),
@@ -493,22 +466,21 @@ fun HomeScreen(
                             extractedBottomColor = bottom
                         }
                     )
-                } else HeroBanner(
-                    media = heroMedia,
-                    isInWatchlist = isInWatchlist,
-                    onPlayClick = onHeroPlay,
-                    onWatchlistToggle = onHeroToggle,
-                    onInfoClick = onHeroInfo,
-                    cardHeight = heroCardHeight,
-                    artworkNetworkAvailable = artworkNetworkAvailable,
-                    parallaxOffsetProvider = { parallaxOffset.value },
-                    isLocked = userSubscription.isMediaLocked(heroMedia.id, heroMedia.title),
-                    userPlanName = userSubscription.planName,
-                    onColorsExtracted = { top, bottom ->
-                        extractedTopColor = top
-                        extractedBottomColor = bottom
+                } else {
+                    val picks = remember(homeCatalog, heroMedia) {
+                        (sequenceOf(heroMedia) + homeCatalog.asSequence().filterNot { it.isComingSoon })
+                            .distinctBy { it.type to it.id }.take(18).toList()
                     }
-                )
+                    key(categoryFilter, selectedGenre, picks.size, activeProfile.id) {
+                        HeroBanner(picks, heroCardHeight + statusBarHeightDp.dp, artworkNetworkAvailable,
+                            inList = { watchlistIds?.contains(it.id) ?: isWatchlistContains(it.id) },
+                            locked = isMediaLocked, onPlay = onPlayClick, onList = onWatchlistToggle,
+                            onInfo = onMediaClick, onVisible = onHeroVisible, onColors = { top, bottom ->
+                                extractedTopColor = top
+                                extractedBottomColor = bottom
+                            })
+                    }
+                }
             }
             }
             }

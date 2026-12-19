@@ -94,7 +94,9 @@ data class TmdbCredits(
 
 @JsonClass(generateAdapter = true)
 data class TmdbCast(
-    val name: String
+    val name: String,
+    val character: String? = null,
+    @Json(name = "profile_path") val profilePath: String? = null
 )
 
 @JsonClass(generateAdapter = true)

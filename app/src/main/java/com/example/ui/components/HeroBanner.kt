@@ -1,29 +1,23 @@
 package com.example.ui.components
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.*
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -31,101 +25,116 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import coil.compose.AsyncImage
 import com.example.data.model.MediaItem
+import kotlinx.coroutines.launch
+import kotlin.math.abs
 
+/** One pager drives the visible artwork, actions and curved poster rail. */
 @Composable
-fun HeroBanner(
-    media: MediaItem,
-    isInWatchlist: Boolean,
-    onPlayClick: () -> Unit,
-    onWatchlistToggle: () -> Unit,
-    onInfoClick: () -> Unit,
-    onColorsExtracted: (Color, Color) -> Unit = { _, _ -> },
-    cardHeight: Dp = 520.dp,
-    parallaxOffsetProvider: () -> Float = { 0f },
-    isLocked: Boolean = false,
-    userPlanName: String = "",
-    modifier: Modifier = Modifier,
-    artworkNetworkAvailable: Boolean = true
+internal fun HeroBanner(
+    items: List<MediaItem>, height: Dp, networkAvailable: Boolean,
+    inList: (MediaItem) -> Boolean, locked: (MediaItem) -> Boolean,
+    onPlay: (MediaItem) -> Unit, onList: (MediaItem) -> Unit, onInfo: (MediaItem) -> Unit,
+    onVisible: suspend (MediaItem) -> Unit, onColors: (Color, Color) -> Unit
 ) {
+    val loop = items.size >= 6
+    val pager = rememberPagerState(initialPage = if (loop) items.size * 500 else 0,
+        pageCount = { if (loop) items.size * 1001 else items.size })
+    val scope = rememberCoroutineScope()
+    val media = items[pager.currentPage % items.size]
+    val saved = inList(media)
+    val restricted = locked(media)
     val colors by rememberPosterColors(media)
-    LaunchedEffect(media.id, colors) { onColorsExtracted(colors.first, colors.second) }
-    val shape = remember { RoundedCornerShape(12.dp) }
-    val footerColor = colors.second
-    val rim = remember { Brush.verticalGradient(listOf(
-        Color.White.copy(alpha = .16f), Color.White.copy(alpha = .04f), Color.White.copy(alpha = .10f)
-    )) }
-    val heroWidth = (LocalConfiguration.current.screenWidthDp - 52).coerceIn(1, 540).dp
-    val logoHeight = (cardHeight * .18f).coerceIn(64.dp, 104.dp)
-    val logoRequest = rememberPosterRequest(media.logoUrl, heroWidth * .82f, logoHeight)
-    var logoFailed by remember(media.id, media.logoUrl, artworkNetworkAvailable) { mutableStateOf(false) }
-    val showLogo = !media.logoUrl.isNullOrBlank() && !logoFailed
-    // Pair the actual TMDB wordmark with textless artwork. Keep ordinary posters
-    // for rails and for the no-logo/error fallback, rather than hiding the logo.
-    val heroModel = if (showLogo) media.heroPosterUrl?.takeIf { it.isNotBlank() }
-        ?: media.backdropUrl?.takeIf { it.isNotBlank() } ?: posterModel(media) else posterModel(media)
-    var artworkFailed by remember(media.id, heroModel, artworkNetworkAvailable) { mutableStateOf(false) }
-    val posterRequest = rememberPosterRequest(if (artworkFailed) posterModel(media) else heroModel, heroWidth, cardHeight)
-    val needsTitleOverlay = media.posterUrl.isNullOrBlank() && media.bannerDrawableRes == null
-    val footerBrush = remember(footerColor) { Brush.verticalGradient(
-        0f to Color.Transparent, .62f to Color.Transparent,
-        .76f to footerColor.copy(alpha = .10f), .88f to footerColor.copy(alpha = .38f),
-        1f to footerColor.copy(alpha = .68f)
-    ) }
-    val genreLabel = remember(media.genres) {
-        media.genres.filter { it.isNotBlank() }.distinct().take(3).joinToString(" • ")
-    }
-    Box(modifier.fillMaxWidth().padding(start = 26.dp, end = 26.dp, top = 12.dp, bottom = 2.dp), contentAlignment = Alignment.Center) {
-        Box(
-            Modifier.widthIn(max = 540.dp).fillMaxWidth().height(cardHeight)
-                .shadow(5.dp, shape, clip = false, ambientColor = colors.first.copy(alpha = .15f), spotColor = Color.Black.copy(alpha = .40f))
-                .clip(shape).border(1.dp, rim, shape)
-                .background(colors.second).clickable(onClick = onInfoClick).testTag("hero_banner_card")
-        ) {
-            AsyncImage(
-                model = posterRequest, contentDescription = media.title,
-                contentScale = ContentScale.Crop,
-                onError = { artworkFailed = true },
-                modifier = Modifier.fillMaxSize().graphicsLayer { translationY = parallaxOffsetProvider().coerceIn(-12f, 12f) }
-            )
-            Box(Modifier.fillMaxSize().background(footerBrush))
-            if (media.isOriginal) NetflixNLogo(size = 26.dp, modifier = Modifier.padding(10.dp).align(Alignment.TopStart))
-            Column(
-                Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                if (showLogo) {
-                    AsyncImage(model = logoRequest, contentDescription = media.title,
-                        contentScale = ContentScale.Fit, onError = { logoFailed = true },
-                        modifier = Modifier.fillMaxWidth(.82f).height(logoHeight).testTag("hero_title_logo"))
-                } else if (needsTitleOverlay) {
-                    Text(media.title, color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Black,
-                        textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    val accent = remember(colors) { cinemaAccent(colors.first) }
+    LaunchedEffect(colors) { onColors(colors.first, colors.second) }
+    val settled = items[pager.settledPage % items.size]
+    LaunchedEffect(settled.id, settled.type, networkAvailable) { if (networkAvailable) onVisible(settled) }
+
+    Column(Modifier.fillMaxWidth().background(Color(0xFF0D0D11)), horizontalAlignment = Alignment.CenterHorizontally) {
+        BoxWithConstraints(Modifier.fillMaxWidth().height(height).testTag("hero_banner_card")) {
+            val width = maxWidth
+            Crossfade(media, animationSpec = tween(320), label = "Featured artwork") { item ->
+                val art = item.heroPosterUrl ?: item.backdropUrl ?: item.posterUrl ?: item.bannerDrawableRes
+                var failed by remember(art, networkAvailable) { mutableStateOf(false) }
+                AsyncImage(rememberPosterRequest(if (failed) posterModel(item) else art, width, height), item.title,
+                    Modifier.fillMaxSize().clickable { onInfo(media) }, contentScale = ContentScale.Crop, onError = { failed = true })
+            }
+            Box(Modifier.matchParentSize().background(Brush.verticalGradient(
+                0f to Color.Black.copy(.72f), .38f to Color.Black.copy(.1f), .7f to Color.Black.copy(.58f),
+                1f to Color(0xFF0D0D11))))
+            Column(Modifier.align(Alignment.BottomCenter).padding(horizontal = 16.dp, vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally) {
+                var logoFailed by remember(media.id, media.logoUrl, networkAvailable) { mutableStateOf(false) }
+                if (!media.logoUrl.isNullOrBlank() && !logoFailed) {
+                    AsyncImage(rememberPosterRequest(media.logoUrl, width * .66f, height * .21f), media.title,
+                        contentScale = ContentScale.Fit, onError = { logoFailed = true }, colorFilter = ColorFilter.tint(Color.White),
+                        modifier = Modifier.fillMaxWidth(.7f).height(height * .21f).testTag("hero_title_logo"))
+                } else {
+                    Text(media.title, fontSize = 30.sp, lineHeight = 33.sp, fontWeight = FontWeight.Black,
+                        color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
                 }
-                if (genreLabel.isNotEmpty()) {
-                    Spacer(Modifier.height(14.dp))
-                    Text(genreLabel, color = Color.White.copy(alpha = .92f),
-                        fontSize = 12.sp, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                Spacer(Modifier.height(14.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = onPlayClick, modifier = Modifier.weight(1f).height(44.dp).testTag("hero_play"),
-                        shape = RoundedCornerShape(4.dp), contentPadding = PaddingValues(horizontal = 10.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black)) {
-                        Icon(if (isLocked) Icons.Default.Lock else Icons.Default.PlayArrow, null, Modifier.size(27.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(if (isLocked) "Unlock" else "Play", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                Text(listOfNotNull(media.releaseYear.takeIf { it > 0 }?.toString(), media.genres.firstOrNull(),
+                    media.durationOrSeasons.substringBefore(" (")).joinToString("   ·   "), color = Color.White,
+                    fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(vertical = 12.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    val circle = Modifier.size(48.dp).border(1.dp, Color.White.copy(.55f), CircleShape)
+                    IconButton({ onList(media) }, circle.testTag("hero_my_list")) {
+                        Icon(if (saved) Icons.Default.Check else Icons.Default.Add, "My List", tint = Color.White)
                     }
-                    Button(onClick = onWatchlistToggle, modifier = Modifier.weight(1f).height(44.dp).testTag("hero_my_list"),
-                        shape = RoundedCornerShape(4.dp), contentPadding = PaddingValues(horizontal = 10.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Color.White.copy(alpha = .19f), contentColor = Color.White)) {
-                        Icon(if (isInWatchlist) Icons.Default.Check else Icons.Default.Add, null, Modifier.size(25.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("My List", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    Button({ onPlay(media) }, Modifier.widthIn(min = 128.dp).heightIn(min = 48.dp).testTag("hero_play"),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black)) {
+                        Icon(if (restricted) Icons.Default.Lock else Icons.Default.PlayArrow, null)
+                        Text(if (restricted) "Unlock" else "Play", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    }
+                    IconButton({ onInfo(media) }, circle.testTag("hero_info")) {
+                        Icon(Icons.Default.Info, "Details", tint = Color.White)
                     }
                 }
             }
+        }
+        if (items.size > 1) BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val w = maxWidth
+            val card = w * .166f
+            val step = w * .145f
+            val h = card * 1.5f
+            Canvas(Modifier.fillMaxWidth().height(w * .38f)) {
+                val cx = size.width / 2
+                val top = 13.dp.toPx()
+                for (tick in -40..40) {
+                    val d = tick / 80f
+                    val y = top + d*d*size.width*.4f
+                    val p = Offset(cx + d*size.width, y)
+                    drawLine(Color.White.copy(.38f), p, p + Offset(0f, if (tick%5 == 0) 5.dp.toPx() else 2.dp.toPx()))
+                }
+                val radius = 6.dp.toPx()
+                drawPath(Path().apply {
+                    moveTo(cx,top-radius); lineTo(cx+radius,top); lineTo(cx,top+radius); lineTo(cx-radius,top); close()
+                }, accent)
+            }
+            HorizontalPager(pager, contentPadding = PaddingValues(horizontal = (w-card)/2), pageSpacing = step-card,
+                modifier = Modifier.fillMaxWidth().padding(top = 25.dp).height(h + 30.dp).testTag("home_reel")) { index ->
+                val item = items[index % items.size]
+                val focused = index == pager.currentPage
+                Box(Modifier.width(card).height(h+30.dp).zIndex(if (focused) 1f else 0f)
+                    .clickable { if (focused) onInfo(item) else scope.launch { pager.animateScrollToPage(index) } }
+                    .testTag("reel_${item.type}_${item.id}")) {
+                    AsyncImage(rememberPosterRequest(posterModel(item) ?: item.bannerDrawableRes, card, h),
+                        item.title, contentScale = ContentScale.Crop, modifier = Modifier.size(card, h).graphicsLayer {
+                            val offset = index - pager.currentPage - pager.currentPageOffsetFraction
+                            rotationZ = offset * 8f
+                            translationY = (offset*offset*4 + minOf(abs(offset),1f)*5).dp.toPx()
+                            scaleX = 1f - minOf(abs(offset),1f)*.2f
+                            scaleY = scaleX
+                            alpha = (1f-abs(offset)*.12f).coerceIn(.4f,1f)
+                        }.clip(RoundedCornerShape(8.dp)))
+                }
+            }
+            Box(Modifier.align(Alignment.TopCenter).padding(top = 22.dp).size(card+6.dp,h+6.dp)
+                .border(2.dp, Color.White, RoundedCornerShape(11.dp)))
         }
     }
 }

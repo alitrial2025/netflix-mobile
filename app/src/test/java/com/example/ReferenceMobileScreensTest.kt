@@ -503,7 +503,7 @@ class ReferenceMobileScreensTest {
         artworkReady(show.posterUrl, show.backdropUrl, show.logoUrl)
         val hero = rule.onNodeWithTag("home_cinematic_hero").fetchSemanticsNode().boundsInRoot
         val play = rule.onNodeWithTag("hero_play").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
-        val nav = rule.onNodeWithTag("nav_main_glass_pill").fetchSemanticsNode().boundsInRoot
+        val nav = rule.onNodeWithTag("cinema_nav").fetchSemanticsNode().boundsInRoot
         val chips = rule.onNodeWithTag("category_pill_series").fetchSemanticsNode().boundsInRoot
         val logo = rule.onNodeWithTag("cinematic_title", useUnmergedTree = true)
             .assertContentDescriptionEquals(show.title).assertIsDisplayed()
@@ -627,6 +627,42 @@ class ReferenceMobileScreensTest {
         assertTrue(brand.width < 165f)
         assertFloatingNavigationHasSeparateTargets()
         capture("home-frosted-412")
+    }
+
+    @Test fun cinemaReelChangesPlayAndInfoTogether() {
+        var played: MediaItem? = null
+        var opened: MediaItem? = null
+        rule.setContent { NetflixTheme {
+            HomeScreen(profile, CategoryFilter.ALL, null, emptyList(), { false }, { opened = it },
+                { played = it }, {}, catalogMedia = listOf(show, movie), userSubscription = membership)
+        } }
+        rule.onNodeWithTag("home_reel").performScrollToIndex(1)
+        rule.onNodeWithTag("hero_play").performClick()
+        rule.onNodeWithTag("hero_info").performClick()
+        assertEquals(movie, played)
+        assertEquals(movie, opened)
+    }
+
+    @Test fun cinemaDetailsUsesRealEpisodeProgressAndCast() {
+        val series = show.copy(episodes = (1..5).map { index ->
+            com.example.data.model.Episode("ep_reference-show_S1_$index", index, "Chapter $index", 55,
+                "Episode $index", if (index % 2 == 0) show.backdropUrl else show.heroPosterUrl)
+        })
+        val progress = com.example.data.local.WatchProgressEntity(mediaId = series.id, episodeId = series.episodes[1].id,
+            episode = 2, positionSeconds = 2160, totalSeconds = 3300)
+        rule.setContent { NetflixTheme { Box(Modifier.fillMaxSize()) {
+            com.example.ui.screens.DetailScreen(series, false, membership, listOf(progress), emptyMap(),
+                onClose = {}, onPlayClick = { _, _ -> }, onPlayTrailerClick = { _, _ -> },
+                onWatchlistToggle = {}, onDownloadClick = { _, _ -> }, onRatingSelect = {},
+                onSimilarMediaClick = {}, onCast = {})
+            NetflixBottomNav(NavigationTab.HOME, profile, {}, modifier = Modifier.align(Alignment.BottomCenter),
+                isClipsAllowed = true, detailAccent = com.example.ui.components.rememberCinemaAccent(series))
+        } } }
+        artworkReady(show.logoUrl, show.backdropUrl)
+        rule.onNodeWithText("Resume S1 E2").assertIsDisplayed()
+        rule.onNodeWithText("19m left").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Cast").assertIsDisplayed()
+        capture("cinema-details")
     }
 
     @Test fun openingHomeCapturesTheReferenceAndKeepsCategoryAndNavigationActionsIndependent() {

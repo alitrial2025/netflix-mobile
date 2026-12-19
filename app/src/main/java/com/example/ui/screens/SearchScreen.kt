@@ -26,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -56,6 +57,18 @@ fun SearchScreen(
     val focus = LocalFocusManager.current
     var type by rememberSaveable { mutableStateOf("All") }
     val results = remember(searchResults, type) { searchResults.filter { type == "All" || (type == "Series" && it.type == MediaType.TV_SHOW) || (type == "Films" && it.type == MediaType.MOVIE) }.distinctBy { it.type to it.id } }
+    val genres = remember(results, platformDesign.originalLayout, selectedGenre, searchQuery, type) {
+        if (platformDesign.originalLayout && searchQuery.isBlank() && selectedGenre == null && type == "All") {
+            val used = mutableSetOf<Pair<MediaType, String>>()
+            listOf("Sci-Fi", "Crime", "Drama", "Fantasy", "Action", "Thriller").mapNotNull { genre ->
+                val choice = results.firstOrNull {
+                    (it.type to it.id) !in used && (it.backdropUrl != null || it.posterUrl != null) && it.matchesGenre(genre)
+                } ?: return@mapNotNull null
+                used.add(choice.type to choice.id)
+                genre to choice
+            }
+        } else emptyList()
+    }
     val voice = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == Activity.RESULT_OK) result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let(onQueryChange)
     }
@@ -72,7 +85,7 @@ fun SearchScreen(
                     val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM).putExtra(RecognizerIntent.EXTRA_PROMPT, "Find a movie or show")
                     try { voice.launch(intent) } catch (_: android.content.ActivityNotFoundException) { onShowToast("Voice search isn't available on this device.") }
                 }) { Icon(Icons.Default.MicNone, "Voice search", tint = Color.LightGray) }
-            }, singleLine = true, shape = RoundedCornerShape(if (platformDesign.originalLayout) 4.dp else platformDesign.controlRadius),
+            }, singleLine = true, shape = RoundedCornerShape(if (platformDesign.originalLayout) 16.dp else platformDesign.controlRadius),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
             colors = TextFieldDefaults.colors(focusedContainerColor = platformDesign.surfaceColor(Color(0xFF282828)), unfocusedContainerColor = platformDesign.surfaceColor(Color(0xFF282828)), focusedTextColor = Color.White, unfocusedTextColor = Color.White,
                 focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent, cursorColor = Color.White),
@@ -82,7 +95,7 @@ fun SearchScreen(
                 FilterChip(type == label, onClick = { type = label }, label = { Text(label) }, shape = RoundedCornerShape(50),
                     colors = FilterChipDefaults.filterChipColors(labelColor = Color.LightGray, selectedContainerColor = platformDesign.primary, selectedLabelColor = platformDesign.onPrimary), modifier = Modifier.testTag("search_filter_$label"))
             }
-            items(listOf("Drama", "Comedy", "Action", "Thriller"), key = { "genre:$it" }) { label ->
+            items((listOfNotNull(selectedGenre) + listOf("Drama", "Comedy", "Action", "Thriller")).distinct(), key = { "genre:$it" }) { label ->
                 FilterChip(selectedGenre == label, onClick = { onGenreFilterSelect(label) }, label = { Text(label) }, shape = RoundedCornerShape(50),
                     colors = FilterChipDefaults.filterChipColors(labelColor = Color.LightGray, selectedContainerColor = platformDesign.primary, selectedLabelColor = platformDesign.onPrimary))
             }
@@ -97,6 +110,30 @@ fun SearchScreen(
             }
         } else if (searchQuery.isBlank() && selectedGenre == null && type == "All") {
             LazyColumn(Modifier.weight(1f).testTag("search_top_list"), contentPadding = PaddingValues(bottom = com.example.ui.components.navigationContentClearance()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                if (genres.isNotEmpty()) {
+                    item { Text("Explore by genre", color = Color.White, fontWeight = FontWeight.Bold,
+                        fontSize = 21.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
+                    items(genres.chunked(2), key = { "genres:" + it.first().first }) { pair ->
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            pair.forEach { (genre, item) ->
+                                Box(Modifier.weight(1f).aspectRatio(1.6f).clip(RoundedCornerShape(15.dp))
+                                    .background(Color(0xFF202027)).clickable { onGenreFilterSelect(genre) }
+                                    .testTag("genre_tile_$genre")) {
+                                    AsyncImage(item.backdropUrl ?: item.posterUrl, null, contentScale = ContentScale.Crop,
+                                        modifier = Modifier.matchParentSize())
+                                    Box(Modifier.matchParentSize().background(Brush.verticalGradient(
+                                        listOf(Color.Transparent, Color.Black.copy(alpha = .82f)))))
+                                    Text(genre.uppercase(), fontSize = 19.sp, color = Color.White, fontWeight = FontWeight.Black,
+                                        modifier = Modifier.align(Alignment.BottomStart).padding(12.dp))
+                                    Icon(Icons.Default.ArrowOutward, null, tint = Color.White,
+                                        modifier = Modifier.align(Alignment.TopEnd).padding(10.dp).size(18.dp))
+                                }
+                            }
+                            if (pair.size == 1) Spacer(Modifier.weight(1f))
+                        }
+                    }
+                }
                 item { Text("Top Searches", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 21.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
                 items(results.sortedByDescending { it.isTrending }.take(24), key = { "${it.type}:${it.id}" }, contentType = { "search_title" }) { media ->
                     Row(Modifier.fillMaxWidth().background(platformDesign.surfaceColor(Color(0xFF1B1B1B))).clickable { onMediaClick(media) }.testTag("top_search_${media.id}"), verticalAlignment = Alignment.CenterVertically) {

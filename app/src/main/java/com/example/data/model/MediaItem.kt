@@ -14,6 +14,9 @@ data class Episode(
     val downloadSizeMb: Int = 185
 )
 
+@Immutable
+data class CastMember(val name: String, val role: String?, val portrait: String?)
+
 enum class MediaType {
     MOVIE, TV_SHOW
 }
@@ -54,7 +57,8 @@ data class MediaItem(
     val voteCount: Int = 0,
     val popularity: Double = 0.0,
     val heroPosterUrl: String? = null,
-    val originalLanguage: String? = null
+    val originalLanguage: String? = null,
+    val castMembers: List<CastMember>? = null
 ) {
     fun isKidSafe(maxAge: Int = 12): Boolean {
         val rating = maturityRating.trim().uppercase()

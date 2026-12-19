@@ -551,20 +551,12 @@ fun NetflixApp(viewModel: NetflixViewModel) {
                     }
                 }
 
-                // Floating Bottom Navigation Bar
-                if (!isPlayerVisible && selectedMedia == null && !showProfileWalkthrough) {
-                    val onTabSelected = remember(viewModel) { { tab: NavigationTab -> viewModel.selectTab(tab) } }
-                    val ambientColorProvider = remember(viewModel) { { viewModel.ambientColor.value } }
-                    NetflixBottomNav(
-                        selectedTab = selectedTab,
-                        activeProfile = activeProfile,
-                        isClipsAllowed = userSubscription.isClipsAllowed,
-                        ambientColorProvider = ambientColorProvider,
-                        onTabSelected = onTabSelected,
-                        modifier = Modifier.align(Alignment.BottomCenter)
-                    )
+                val detailState = androidx.compose.runtime.key(selectedMedia?.type, selectedMedia?.id) {
+                    androidx.compose.runtime.saveable.rememberSaveableStateHolder()
                 }
-
+                val detailAccent = selectedMedia?.takeIf { platformDesign.originalLayout }?.let {
+                    com.example.ui.components.rememberCinemaAccent(it)
+                }
                 // Modal Detail Screen Overlay
                 AnimatedVisibility(
                     visible = selectedMedia != null && !isPlayerVisible,
@@ -576,42 +568,66 @@ fun NetflixApp(viewModel: NetflixViewModel) {
                         val completedDownloadKeys = remember(downloads) {
                             downloads.filter { it.isComplete }.map { it.downloadKey }.toSet()
                         }
-                        DetailScreen(
-                            media = media,
-                            isInWatchlist = viewModel.isMediaInWatchlist(media.id),
-                            userSubscription = userSubscription,
-                            watchProgressList = allWatchProgress,
-                            downloadProgressMap = downloadingProgress,
-                            pausedDownloadKeys = pausedDownloadKeys,
-                            completedDownloadKeys = completedDownloadKeys,
-                            loadState = detailLoadState,
-                            onRetryDetails = viewModel::retryMediaDetails,
-                            downloadTasks = downloadTasks,
-                            previewEnabled = isAutoPlayPreviewsEnabled && activeProfile.autoplayPreviews &&
-                                com.example.data.MobilePlaybackPolicy.permitsStreaming(com.example.data.CellularDataMode.fromLabel(cellularDataOption), playbackNetwork.wifiOrEthernet),
-                            kidMaxAge = activeProfile.contentMaxAge.takeIf { activeProfile.hasMaturityRestriction },
-                            isActive = !isPlayerVisible && !showDownloadsScreen && !showAuthScreen && !showSubscriptionSheet,
-                            onOpenDownloads = { viewModel.openDownloadsScreen(true) },
-                            onOpenAuth = { viewModel.openAuthScreen(true) },
-                            onOpenSubscription = { viewModel.openSubscriptionSheet(true) },
-                            onClose = { viewModel.closeDetail() },
-                            onPlayClick = { m, ep ->
-                                viewModel.playMedia(m, ep)
-                            },
-                            onPlayTrailerClick = { m, title ->
-                                viewModel.playTrailer(m, title)
-                            },
-                            onWatchlistToggle = { viewModel.toggleWatchlist(media) },
-                            onDownloadClick = { m, ep -> viewModel.startDownload(m, ep) },
-                            onRatingSelect = { rating -> viewModel.setRating(media.id, rating) },
-                            onSimilarMediaClick = { sim -> viewModel.openDetail(sim) },
-                            onSeasonSelect = { seasonNum -> viewModel.fetchTvSeasonEpisodes(media, seasonNum) },
-                            onPauseDownload = { key -> viewModel.pauseDownload(key) },
-                            onResumeDownload = { key -> viewModel.resumeDownload(key) },
-                            onCancelDownload = { key -> viewModel.cancelDownload(key) }
-                        )
+                        detailState.SaveableStateProvider("detail") {
+                            androidx.compose.runtime.key(media.type, media.id) {
+                                DetailScreen(
+                                    onCast = { viewModel.openCastDialog(true) },
+                                    ticketAccent = detailAccent,
+                                    media = media,
+                                    isInWatchlist = viewModel.isMediaInWatchlist(media.id),
+                                    userSubscription = userSubscription,
+                                    watchProgressList = allWatchProgress,
+                                    downloadProgressMap = downloadingProgress,
+                                    pausedDownloadKeys = pausedDownloadKeys,
+                                    completedDownloadKeys = completedDownloadKeys,
+                                    loadState = detailLoadState,
+                                    onRetryDetails = viewModel::retryMediaDetails,
+                                    downloadTasks = downloadTasks,
+                                    previewEnabled = isAutoPlayPreviewsEnabled && activeProfile.autoplayPreviews &&
+                                        com.example.data.MobilePlaybackPolicy.permitsStreaming(com.example.data.CellularDataMode.fromLabel(cellularDataOption), playbackNetwork.wifiOrEthernet),
+                                    kidMaxAge = activeProfile.contentMaxAge.takeIf { activeProfile.hasMaturityRestriction },
+                                    isActive = !isPlayerVisible && !showDownloadsScreen && !showAuthScreen && !showSubscriptionSheet,
+                                    onOpenDownloads = { viewModel.openDownloadsScreen(true) },
+                                    onOpenAuth = { viewModel.openAuthScreen(true) },
+                                    onOpenSubscription = { viewModel.openSubscriptionSheet(true) },
+                                    onClose = { viewModel.closeDetail() },
+                                    onPlayClick = { m, ep ->
+                                        viewModel.playMedia(m, ep)
+                                    },
+                                    onPlayTrailerClick = { m, title ->
+                                        viewModel.playTrailer(m, title)
+                                    },
+                                    onWatchlistToggle = { viewModel.toggleWatchlist(media) },
+                                    onDownloadClick = { m, ep -> viewModel.startDownload(m, ep) },
+                                    onRatingSelect = { rating -> viewModel.setRating(media.id, rating) },
+                                    onSimilarMediaClick = { sim -> viewModel.openDetail(sim) },
+                                    onSeasonSelect = { seasonNum -> viewModel.fetchTvSeasonEpisodes(media, seasonNum) },
+                                    onPauseDownload = { key -> viewModel.pauseDownload(key) },
+                                    onResumeDownload = { key -> viewModel.resumeDownload(key) },
+                                    onCancelDownload = { key -> viewModel.cancelDownload(key) }
+                                )
+                            }
+                        }
                     }
                 }
+                // Floating Bottom Navigation Bar
+                if (!isPlayerVisible && (selectedMedia == null || platformDesign.originalLayout) && !showProfileWalkthrough) {
+                    val onTabSelected: (NavigationTab) -> Unit = { tab ->
+                        if (selectedMedia != null) viewModel.closeDetail()
+                        viewModel.selectTab(tab)
+                    }
+                    val ambient by viewModel.ambientColor.collectAsStateWithLifecycle()
+                    NetflixBottomNav(
+                        selectedTab = selectedTab,
+                        activeProfile = activeProfile,
+                        isClipsAllowed = userSubscription.isClipsAllowed,
+                        ambientColorProvider = { ambient },
+                        detailAccent = detailAccent,
+                        onTabSelected = onTabSelected,
+                        modifier = Modifier.align(Alignment.BottomCenter)
+                    )
+                }
+
             }
         }
 
