@@ -83,7 +83,7 @@ internal fun HeroBanner(
                     verticalAlignment = Alignment.CenterVertically) {
                     val circle = Modifier.size(48.dp).border(1.dp, Color.White.copy(.55f), CircleShape)
                     IconButton({ onList(media) }, circle.testTag("hero_my_list")) {
-                        Icon(if (saved) Icons.Default.Check else Icons.Default.Add, "My List", tint = Color.White)
+                        Icon(if (saved) Icons.Default.Check else Icons.Default.Add, if (saved) "Remove from My List" else "Add to My List", tint = Color.White)
                     }
                     Button({ onPlay(media) }, Modifier.widthIn(min = 128.dp).heightIn(min = 48.dp).testTag("hero_play"),
                         colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black)) {

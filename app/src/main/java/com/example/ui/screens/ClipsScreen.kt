@@ -631,12 +631,14 @@ internal fun ClipDiscoveryOverlay(
     onToggleLike: () -> Unit = {}
 ) {
     val platformDesign = com.example.ui.theme.LocalPlatformDesign.current
+    val captionInset = com.example.ui.components.navigationControlHeight() + 40.dp
+    val actionInset = captionInset + with(androidx.compose.ui.platform.LocalDensity.current) { 17.sp.toDp() } + 26.dp
     Box(modifier) {
         Column(
             modifier = Modifier
                 .align(Alignment.BottomStart)
                 .fillMaxWidth()
-                .padding(start = 14.dp, end = 74.dp, bottom = com.example.ui.components.navigationControlHeight() + 40.dp),
+                .padding(start = 14.dp, end = 74.dp, bottom = captionInset),
             verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             Text(
@@ -703,7 +705,7 @@ internal fun ClipDiscoveryOverlay(
         Column(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(end = 16.dp, bottom = 158.dp),
+                .padding(end = 16.dp, bottom = actionInset),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(13.dp)
         ) {

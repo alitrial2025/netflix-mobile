@@ -13,6 +13,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import com.example.data.local.WatchProgressEntity
@@ -115,7 +118,7 @@ class MobileDesignScreenshotTest {
             }
         }
         rule.onNodeWithText("Play").assertExists()
-        rule.onNodeWithText("My List").assertExists()
+        rule.onNodeWithTag("hero_my_list").assertContentDescriptionEquals("Add to My List").assertHasClickAction()
         rule.waitUntil(10_000) {
             org.robolectric.shadows.ShadowLooper.idleMainLooper()
             com.example.ui.components.posterColorsLoaded(show)
